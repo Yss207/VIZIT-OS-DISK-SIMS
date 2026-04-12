@@ -23,8 +23,26 @@
   --muted:   #5a5d7a;
   --dim:     #3a3d58;
   --serif:   'Lora', Georgia, serif;
-  --mono:    'DM Mono', monospace;
-  --sans:    'DM Sans', system-ui, sans-serif;
+  --font-heading: 'Platypi', Georgia, serif;
+  --font-body: 'DM Sans', system-ui, sans-serif;
+}
+
+/* Apply to all headings — does NOT touch sim canvas or code elements */
+h1, h2, h3, h4, h5, h6,
+.nav-brand, .page-title, .section-title,
+.module-title, .unit-label, .card-heading {
+  font-family: var(--font-heading) !important;
+}
+
+body, p, span, li, label, input, button, td, th {
+  font-family: var(--font-body) !important;
+}
+
+/* Preserve monospace in sim areas — do NOT override these */
+canvas, .code-block, .terminal, .mono,
+[class*="mono"], [class*="terminal"],
+[class*="code"], pre, code {
+  font-family: inherit !important; /* keeps JetBrains Mono / IBM Plex Mono intact */
 }
 
 /* ── RESET ──────────────────────────────────── */
@@ -33,7 +51,7 @@ html { scroll-behavior: smooth; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--sans);
+  font-family: var(--font-body) !important;
   font-size: 16px;
   line-height: 1.75;
   overflow-x: hidden;

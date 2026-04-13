@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Disk Scheduling Simulator</title>
+<link rel="stylesheet" href="sim-styles-v2.css">
+</head>
+<body>
+
+<nav class="nav">
+  <span class="nav-logo">Disk Scheduling</span>
+  <a href="index.html" class="nav-back">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+    Back to concepts
+  </a>
+</nav>
+
+<main class="main">
+
+  <!-- ── HEADER ── -->
+  <div class="page-header">
+    <div class="tag">Interactive Simulator</div>
+    <h1 class="page-title">Disk Scheduling<br><em>Simulator</em></h1>
+    <p class="page-lead">Enter your own request queue, pick an algorithm, and watch the head move.</p>
+  </div>
+
+  <!-- ── CONTROLS ── -->
+  <div class="sim-card controls-card">
+    <!-- row 1: queue full width -->
+    <div class="controls-row1">
+      <div class="field" style="flex:1;">
+        <label class="field-label">Track queue</label>
+        <input type="text" id="track-queue" value="98, 183, 37, 122, 14, 124, 65, 67"
+          class="field-input" placeholder="e.g. 98, 183, 37, 122">
+        <span class="field-hint">Comma-separated track numbers</span>
+      </div>
+    </div>
+    <!-- row 2: small fields + buttons -->
+    <div class="controls-row2">
+      <div class="field">
+        <label class="field-label">Initial head</label>
+        <input type="number" id="initial-head" value="53" class="field-input">
+      </div>
+      <div class="field">
+        <label class="field-label">Max cylinder</label>
+        <input type="number" id="max-cylinder" value="199" class="field-input">
+      </div>
+      <div class="field">
+        <label class="field-label">Algorithm</label>
+        <select id="algo-select" class="field-input field-select">
+          <option value="FCFS">FCFS</option>
+          <option value="SSTF">SSTF</option>
+          <option value="SCAN">SCAN</option>
+          <option value="LOOK" selected>LOOK</option>
+          <option value="CSCAN">C-SCAN</option>
+          <option value="CLOOK">C-LOOK</option>
+        </select>
+      </div>
+      <div class="field btn-group">
+        <label class="field-label">&nbsp;</label>
+        <div style="display:flex;gap:8px;">
+          <button onclick="simStep()" id="btn-step" class="run-btn run-btn-ghost" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/><line x1="19" y1="3" x2="19" y2="21"/></svg>
+            Step
+          </button>
+          <button onclick="simAuto()" id="btn-auto" class="run-btn run-btn-ghost" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span id="auto-label">Auto</span>
+          </button>
+          <button onclick="simInit()" id="btn-sim" class="run-btn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4"/></svg>
+            Run
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RESULT STAT ── -->
+  <div id="seek-result-container" class="stat-row hidden">
+    <div class="stat-item">
+      <span class="stat-label">Total head movement</span>
+      <span id="stat-total-seek" class="stat-val">0</span>
+      <span class="stat-unit">tracks</span>
+    </div>
+    <div class="stat-item" id="stat-algo-wrap">
+      <span class="stat-label">Algorithm</span>
+      <span id="stat-algo-name" class="stat-val stat-algo">LOOK</span>
+    </div>
+    <div class="stat-item" id="stat-steps-wrap">
+      <span class="stat-label">Steps</span>
+      <span id="stat-steps" class="stat-val">0</span>
+    </div>
+  </div>
+
+  <!-- ── GRAPH ── -->
+  <div class="sim-card chart-card">
+    <div class="chart-header">
+      <span class="mono chart-title">Seek path</span>
+      <span class="mono chart-hint" id="chart-hint">Run a simulation to see the seek graph</span>
+    </div>
+    <div class="chart-wrap" id="graph-wrapper">
+      <canvas id="diskChart"></canvas>
+    </div>
+  </div>
+
+  <!-- ── CALC TABLE ── -->
+  <div id="calc-table-container" class="sim-card table-card hidden">
+    <div class="chart-header" style="margin-bottom:1rem;">
+      <span class="mono chart-title">Step-by-step calculation</span>
+    </div>
+    <!-- populated by JS -->
+  </div>
+
+</main>
+
+<footer class="sim-footer">
+  <p class="mono">Operating Systems · Disk Scheduling · For Engineering Students</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="sim-v2.js"></script>
+</body>
+</html>

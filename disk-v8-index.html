@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Disk Scheduling — OS Concepts</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+<link rel="stylesheet" href="disk-v8-styles.css">
+</head>
+<body>
+<nav id="top-nav" aria-label="Site sections"></nav>
+<nav id="section-nav" aria-label="Page sections"></nav>
+
+
+<!-- S0 — HERO: 640 vs 153 upfront, then the question -->
+<section id="s0" data-label="Start">
+<div class="col">
+  <div class="tag r">Operating Systems · Disk I/O</div>
+  <h1 class="display r d1" style="margin-bottom:1.25rem;">
+    Disk Scheduling<br>
+    <em class="hi">From zero to algorithm.</em>
+  </h1>
+
+  <!-- The contrast is the first thing felt, before anything is explained -->
+  <div class="seek-compare-grid r d2" style="margin-bottom:2rem;">
+    <div class="seek-compare-cell">
+      <span class="seek-sublabel">Naive order (FCFS)</span>
+      <span class="seek-number bad">640</span>
+      <span class="seek-sublabel">tracks moved</span>
+      <div class="seek-bar-row"><div class="seek-bar-track"><div class="seek-bar-fill" style="background:var(--red);width:100%;"></div></div></div>
+    </div>
+    <div class="seek-compare-cell">
+      <span class="seek-sublabel">Smart order (LOOK)</span>
+      <span class="seek-number good">153</span>
+      <span class="seek-sublabel">tracks moved</span>
+      <div class="seek-bar-row"><div class="seek-bar-track"><div class="seek-bar-fill" style="background:var(--teal);width:24%;"></div></div></div>
+    </div>
+  </div>
+
+  <p class="lead r d3" style="max-width:520px;margin-bottom:3rem;">
+    Same 8 requests. Same hardware. 76% less movement. The order you serve them is the entire game. This page shows you why, then shows you how.
+  </p>
+  <div class="bob r d4" style="text-align:center;color:var(--muted);">
+    <p class="mono" style="font-size:9px;letter-spacing:0.12em;margin-bottom:6px;">START SCROLLING</p>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin:0 auto;display:block;"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+  </div>
+</div>
+</section>
+
+
+<!-- S1 — DISK STRUCTURE -->
+<section id="s1" data-label="The Disk">
+<div class="col">
+  <div class="tag r">step 1 of 7</div>
+  <h2 class="h2 r d1" style="margin-bottom:.75rem;">What is a hard disk, physically?</h2>
+  <p class="lead r d2" style="margin-bottom:1.5rem;">
+    Step through each component. Toggle between the 3D side view and the top-down platter diagram.
+  </p>
+  <div id="drill-stage" class="r d3" style="margin-bottom:1.25rem;">
+    <div class="view-tabs">
+      <button class="view-tab active" data-view="perspective" onclick="drillSetView('perspective')">3D side view</button>
+      <button class="view-tab" data-view="top" onclick="drillSetView('top')">Top view (platter)</button>
+    </div>
+    <div class="drill-canvas-layer active" data-view="perspective"><canvas id="drill-perspective" style="display:block;width:100%;"></canvas></div>
+    <div class="drill-canvas-layer" data-view="top"><canvas id="drill-top" style="display:block;width:100%;"></canvas></div>
+    <div id="drill-pills" class="step-pills"></div>
+    <div id="drill-caption-box"></div>
+  </div>
+  <div style="display:flex;gap:.75rem;margin-bottom:2rem;" class="r d4">
+    <button class="btn" id="drill-prev" onclick="window.drillStep(-1)" disabled>Back</button>
+    <button class="btn primary" id="drill-next" onclick="window.drillStep(1)">Next component</button>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--border);border-radius:12px;overflow:hidden;" class="r d5">
+    <div style="background:var(--s1);padding:1.25rem;"><p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem;">PLATTER</p><p class="body" style="font-size:13px;">Spins at 5,400 to 7,200 RPM. Data stored magnetically on the surface.</p></div>
+    <div style="background:var(--s1);padding:1.25rem;border-left:1px solid var(--border);"><p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem;">TRACKS</p><p class="body" style="font-size:13px;">Concentric rings numbered 0 to 199. Every byte lives at a specific track.</p></div>
+    <div style="background:var(--s1);padding:1.25rem;border-left:1px solid var(--border);"><p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem;">READ HEAD</p><p class="body" style="font-size:13px;">A mechanical arm that physically moves between tracks. One track at a time.</p></div>
+  </div>
+</div>
+</section>
+
+
+<!-- S2 — THE PROBLEM + live seek calculator -->
+<section id="s2" data-label="Problem">
+<div class="col">
+  <div class="tag r">step 2 of 7</div>
+  <h2 class="h2 r d1" style="margin-bottom:.75rem;">The problem it creates.</h2>
+  <p class="lead r d2" style="margin-bottom:2rem;">
+    The arm can only be in one place at a time. With many programs requesting data simultaneously, the OS must pick an order. That choice alone determines how far the arm travels.
+  </p>
+
+  <!-- LIVE SEEK DISTANCE CALCULATOR -->
+  <div class="card r d3" style="padding:1.5rem;margin-bottom:1.5rem;border-color:var(--border2);">
+    <p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:1rem;">SEEK TIME CALCULATOR — DRAG THE SLIDER</p>
+
+    <!-- axis with two markers -->
+    <div style="position:relative;height:48px;margin-bottom:.75rem;">
+      <!-- line -->
+      <div style="position:absolute;top:50%;left:6%;right:6%;height:1px;background:var(--border2);transform:translateY(-50%);"></div>
+      <!-- distance line -->
+      <div id="seek-calc-line" style="position:absolute;top:50%;height:3px;border-radius:2px;transform:translateY(-50%);transition:left .1s,width .1s,background .2s;"></div>
+      <!-- head (fixed at 53) -->
+      <div id="seek-calc-head" style="position:absolute;top:6px;width:2px;height:36px;background:var(--orange);border-radius:1px;box-shadow:0 0 8px var(--orange);transition:left .1s;">
+        <div style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:8px;color:var(--orange);white-space:nowrap;">53</div>
+        <div style="position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);width:9px;height:9px;border-radius:50%;background:var(--orange);box-shadow:0 0 10px var(--orange);"></div>
+      </div>
+      <!-- target -->
+      <div id="seek-calc-target" style="position:absolute;top:10px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--accent2);transform:translateX(-50%);transition:left .1s;box-shadow:0 0 8px var(--accent);">
+        <div style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:8px;color:var(--accent2);white-space:nowrap;" id="seek-to-val">100</div>
+      </div>
+    </div>
+
+    <input type="range" id="seek-target-slider" min="0" max="199" value="100" style="width:100%;margin-bottom:1.25rem;">
+
+    <!-- formula display -->
+    <div style="display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:.5rem;align-items:center;margin-bottom:.75rem;">
+      <div class="card2" style="padding:.75rem;text-align:center;">
+        <div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:2px;">CURRENT TRACK</div>
+        <div class="mono" style="font-size:1.6rem;font-weight:500;color:var(--orange);">53</div>
+      </div>
+      <div class="mono" style="font-size:1.1rem;color:var(--muted);text-align:center;">|·-·|</div>
+      <div class="card2" style="padding:.75rem;text-align:center;">
+        <div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:2px;">TARGET TRACK</div>
+        <div class="mono" style="font-size:1.6rem;font-weight:500;color:var(--accent2);" id="seek-to-val-lg">100</div>
+      </div>
+      <div class="mono" style="font-size:1.1rem;color:var(--muted);text-align:center;">=</div>
+      <div class="card2" style="padding:.75rem;text-align:center;">
+        <div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:2px;">SEEK DISTANCE</div>
+        <div class="mono" style="font-size:1.6rem;font-weight:500;color:var(--teal);" id="seek-dist-val">47</div>
+      </div>
+    </div>
+
+    <div style="background:var(--s3);border-radius:6px;overflow:hidden;height:4px;margin-bottom:.5rem;">
+      <div id="seek-bar-live" style="height:100%;border-radius:6px;background:var(--accent);transition:width .1s,background .2s;width:24%;"></div>
+    </div>
+    <p class="mono" style="font-size:10px;color:var(--muted);">Bar shows seek distance as % of maximum (199 tracks). Red = large seek.</p>
+  </div>
+
+  <div class="cl-red r d4">
+    <p class="body"><strong>Same 8 requests. No hardware change. Just a smarter order — 76% less movement.</strong> That is the entire problem disk scheduling solves.</p>
+  </div>
+</div>
+</section>
+
+
+<!-- S3 — DISK SCHEDULING DEFINITION -->
+<section id="s3" data-label="Scheduling">
+<div class="col">
+  <div class="tag r">step 3 of 7</div>
+  <h2 class="h2 r d1" style="margin-bottom:.75rem;">So what is disk scheduling?</h2>
+  <div class="card r d2" style="padding:2rem;margin-bottom:1.5rem;border-color:var(--border2);">
+    <p class="serif" style="font-size:1.25rem;font-weight:600;line-height:1.55;margin-bottom:1.25rem;">
+      Disk scheduling is the algorithm the OS uses to decide the <em class="hi">order</em> in which pending disk I/O requests are served, with the goal of minimising total head movement.
+    </p>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;margin-bottom:1.5rem;">
+      <div><p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:4px;">OPTIMISES</p><p class="body" style="font-size:13px;color:var(--teal);">Total seek distance</p></div>
+      <div><p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:4px;">IGNORES</p><p class="body" style="font-size:13px;color:var(--muted);">Rotational latency, transfer time</p></div>
+      <div><p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:4px;">APPLIES TO</p><p class="body" style="font-size:13px;color:var(--muted);">HDDs only. SSDs have no moving parts.</p></div>
+    </div>
+    <div style="border-top:1px solid var(--border);padding-top:1.25rem;">
+      <p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:.75rem;">REQUESTS QUEUING FOR THE DISK HEAD</p>
+      <div id="ds-anim" style="position:relative;height:80px;"><div id="ds-cpu">DISK<br>HEAD</div></div>
+    </div>
+  </div>
+  <div class="cl-green r d3">
+    <p class="body">Think of it as a taxi dispatcher: one cab, many pick-up points. The dispatcher finds the most efficient route through all of them.</p>
+  </div>
+</div>
+</section>
+
+
+<!-- S4 — KEY TERMS -->
+<section id="s4" data-label="Key Terms">
+<div class="col">
+  <div class="tag r">step 4 of 7</div>
+  <h2 class="h2 r d1" style="margin-bottom:.75rem;">Four terms. That is all you need.</h2>
+  <p class="lead r d2" style="margin-bottom:2rem;">Every algorithm references these. Learn them here, read the rest without friction.</p>
+  <div class="term-grid-new r d3">
+    <div class="term-card">
+      <div class="term-card-accent" style="background:var(--accent);"></div>
+      <div class="term-card-icon" style="background:rgba(91,141,238,0.12);">⏱</div>
+      <p class="term-card-kw" style="color:var(--accent2);">Seek Time</p>
+      <p class="term-card-title">Head movement time</p>
+      <p class="term-card-body">Time for the arm to move between tracks. The dominant cost in HDD performance.</p>
+      <div class="term-formula">|from - to| in track units</div>
+    </div>
+    <div class="term-card">
+      <div class="term-card-accent" style="background:var(--teal);"></div>
+      <div class="term-card-icon" style="background:rgba(56,217,169,0.12);">📋</div>
+      <p class="term-card-kw" style="color:var(--teal);">Request Queue</p>
+      <p class="term-card-title">Pending I/O list</p>
+      <p class="term-card-body">Track numbers requested but not yet served. The scheduler reorders this list to minimise movement.</p>
+    </div>
+    <div class="term-card">
+      <div class="term-card-accent" style="background:var(--red);"></div>
+      <div class="term-card-icon" style="background:rgba(255,107,107,0.12);">⚠️</div>
+      <p class="term-card-kw" style="color:var(--red);">Starvation</p>
+      <p class="term-card-title">A request never served</p>
+      <p class="term-card-body">When a far-away request waits indefinitely because the algorithm always picks closer ones first.</p>
+    </div>
+    <div class="term-card">
+      <div class="term-card-accent" style="background:var(--yellow);"></div>
+      <div class="term-card-icon" style="background:rgba(255,212,59,0.12);">⚡</div>
+      <p class="term-card-kw" style="color:var(--yellow);">Throughput</p>
+      <p class="term-card-title">Requests per unit time</p>
+      <p class="term-card-body">How many I/O requests complete per second. Less seek distance directly means higher throughput.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+
+<!-- S5 — ALGORITHMS -->
+<section id="s5" data-label="Algorithms">
+<div class="col">
+  <div class="tag r">step 5 of 7</div>
+  <h2 class="h2 r d1" style="margin-bottom:.75rem;">The algorithms, one at a time.</h2>
+  <p class="lead r d2" style="margin-bottom:.75rem;">Each one fixes a flaw in the previous. Click a card to expand it.</p>
+  <p class="body r d3" style="margin-bottom:2rem;">Head starts at <strong>track 53</strong>. Requests: <span class="mono" style="font-size:12px;color:var(--accent2);">98, 183, 37, 122, 14, 124, 65, 67</span>. The chart builds step by step in sync with each Play press.</p>
+
+  <!-- sticky platter -->
+  <div style="position:sticky;top:60px;z-index:50;margin-bottom:1.5rem;" class="r d3">
+    <div class="card" style="padding:1rem 1.25rem;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem;">
+        <p class="mono" style="font-size:9px;color:var(--muted);letter-spacing:.1em;">PLATTER TOP VIEW</p>
+        <p class="mono" style="font-size:9px;color:var(--muted);">updates with each step</p>
+      </div>
+      <canvas id="algo-top-view" style="display:block;width:100%;border-radius:8px;background:#0f1018;"></canvas>
+    </div>
+  </div>
+
+  <!-- helper macro for algo cards — repeated 4 times -->
+
+  <!-- FCFS -->
+  <div class="algo-card r d2" id="acard-fcfs">
+    <div class="algo-card-header" onclick="toggleAlgo('fcfs')">
+      <div class="algo-title-group">
+        <span class="mono" style="font-size:20px;font-weight:500;color:var(--red);">FCFS</span>
+        <span class="body" style="font-size:13px;color:var(--muted);">First Come First Served</span>
+        <span class="mono" style="font-size:11px;color:var(--red);">640 tracks</span>
+      </div>
+      <svg class="algo-card-chevron" id="chev-fcfs" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="algo-card-body" id="abody-fcfs">
+      <p class="body" style="margin-bottom:.75rem;"><strong>Rule:</strong> Serve requests in exact arrival order. Zero consideration of head position.</p>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Head position trace</p>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="mono" style="font-size:9px;color:var(--muted);">Track 0</span><span class="mono" style="font-size:9px;color:var(--muted);">Track 199</span></div>
+      <div class="axis-wrap" id="axis-fcfs" style="margin-bottom:.75rem;"><div class="axis-line"></div><div id="axis-fcfs-reqs"></div><div class="axis-head" id="head-fcfs" style="left:26.6%;"><div class="axis-head-lbl" id="lbl-fcfs">53</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.75rem;">
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">STEP</div><div id="step-fcfs" class="mono" style="font-size:1.1rem;font-weight:500;">0 / 8</div></div>
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">TOTAL MOVEMENT</div><div id="total-fcfs" class="mono" style="font-size:1.1rem;font-weight:500;color:var(--orange);">0</div></div>
+      </div>
+      <div id="log-fcfs" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem;height:90px;overflow-y:auto;font-family:var(--mono);font-size:11px;line-height:1.9;margin-bottom:.75rem;"><span style="color:var(--muted)">Press Play to step through.</span></div>
+      <div style="display:flex;gap:.5rem;margin-bottom:1rem;">
+        <button class="btn primary" id="nextbtn-fcfs" onclick="play_fcfs()">Play next step</button>
+        <button class="btn" onclick="reset_fcfs()">Reset</button>
+      </div>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Seek path chart — builds step by step</p>
+      <div class="seek-chart-wrap"><canvas id="chart-fcfs"></canvas></div>
+      <div class="algo-divider"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--green);">Advantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-good">+</span>Simple FIFO queue, no extra logic.</li>
+            <li><span class="bullet bullet-good">+</span>No starvation: every request served in turn.</li>
+            <li><span class="bullet bullet-good">+</span>Completely fair across all processes.</li>
+          </ul></div>
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--red);">Disadvantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-bad">-</span>Highest head movement of all algorithms.</li>
+            <li><span class="bullet bullet-bad">-</span>Convoy effect: one far request stalls everything behind it.</li>
+            <li><span class="bullet bullet-bad">-</span>Ignores head position entirely.</li>
+          </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SSTF -->
+  <div class="algo-card r d3" id="acard-sstf">
+    <div class="algo-card-header" onclick="toggleAlgo('sstf')">
+      <div class="algo-title-group">
+        <span class="mono" style="font-size:20px;font-weight:500;color:var(--yellow);">SSTF</span>
+        <span class="body" style="font-size:13px;color:var(--muted);">Shortest Seek Time First</span>
+        <span class="mono" style="font-size:11px;color:var(--yellow);">236 tracks</span>
+      </div>
+      <svg class="algo-card-chevron" id="chev-sstf" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="algo-card-body" id="abody-sstf">
+      <p class="body" style="margin-bottom:.75rem;"><strong>Rule:</strong> Always pick whichever pending request is closest to the current head position. Greedy, one move at a time.</p>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Head position trace</p>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="mono" style="font-size:9px;color:var(--muted);">Track 0</span><span class="mono" style="font-size:9px;color:var(--muted);">Track 199</span></div>
+      <div class="axis-wrap" id="axis-sstf" style="margin-bottom:.75rem;"><div class="axis-line"></div><div id="axis-sstf-reqs"></div><div class="axis-head" id="head-sstf" style="left:26.6%;"><div class="axis-head-lbl" id="lbl-sstf">53</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.75rem;">
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">STEP</div><div id="step-sstf" class="mono" style="font-size:1.1rem;font-weight:500;">0 / 8</div></div>
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">TOTAL MOVEMENT</div><div id="total-sstf" class="mono" style="font-size:1.1rem;font-weight:500;color:var(--orange);">0</div></div>
+      </div>
+      <div id="log-sstf" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem;height:90px;overflow-y:auto;font-family:var(--mono);font-size:11px;line-height:1.9;margin-bottom:.75rem;"><span style="color:var(--muted)">Press Play to step through.</span></div>
+      <div style="display:flex;gap:.5rem;margin-bottom:1rem;">
+        <button class="btn primary" id="nextbtn-sstf" onclick="play_sstf()">Play next step</button>
+        <button class="btn" onclick="reset_sstf()">Reset</button>
+      </div>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Seek path chart — builds step by step</p>
+      <div class="seek-chart-wrap"><canvas id="chart-sstf"></canvas></div>
+      <div class="algo-divider"></div>
+
+      <!-- STARVATION DEMO — embedded inside SSTF card where the concept applies -->
+      <div class="cl-red" style="margin-bottom:1.25rem;">
+        <p class="h3" style="margin-bottom:.3rem;">The starvation problem — watch it happen</p>
+        <p class="body" style="font-size:13px;margin-bottom:.75rem;">Track 14 (red) enters the queue. New requests near track 100 keep flooding in. SSTF always picks the nearest, so track 14 never gets served. This is starvation.</p>
+        <canvas id="starvation-canvas" style="display:block;width:100%;border-radius:8px;background:#0f1018;margin-bottom:.75rem;"></canvas>
+        <div id="starve-info" style="font-family:var(--mono);font-size:12px;color:#8a8db0;min-height:32px;margin-bottom:.75rem;line-height:1.6;"></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+          <button class="btn primary" id="starve-auto">▶ Auto</button>
+          <button class="btn" id="starve-step">Step</button>
+          <button class="btn" id="starve-reset" disabled>↺ Reset</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--green);">Advantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-good">+</span>Much lower movement than FCFS (236 vs 640 tracks).</li>
+            <li><span class="bullet bullet-good">+</span>Better response time for requests near the head.</li>
+            <li><span class="bullet bullet-good">+</span>Higher throughput than FCFS.</li>
+          </ul></div>
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--red);">Disadvantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-bad">-</span>Starvation: far tracks may wait indefinitely.</li>
+            <li><span class="bullet bullet-bad">-</span>High variance in response times.</li>
+            <li><span class="bullet bullet-bad">-</span>Greedy per step, not globally optimal.</li>
+          </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCAN -->
+  <div class="algo-card r d4" id="acard-scan">
+    <div class="algo-card-header" onclick="toggleAlgo('scan')">
+      <div class="algo-title-group">
+        <span class="mono" style="font-size:20px;font-weight:500;color:var(--accent2);">SCAN</span>
+        <span class="body" style="font-size:13px;color:var(--muted);">Elevator Algorithm</span>
+        <span class="mono" style="font-size:11px;color:var(--accent2);">187 tracks</span>
+      </div>
+      <svg class="algo-card-chevron" id="chev-scan" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="algo-card-body" id="abody-scan">
+      <p class="body" style="margin-bottom:.75rem;"><strong>Rule:</strong> Sweep in one direction serving everything. Hit the disk edge. Reverse. Like an elevator.</p>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Head position trace (moving right first)</p>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="mono" style="font-size:9px;color:var(--muted);">Track 0</span><span class="mono" style="font-size:9px;color:var(--muted);">Track 199</span></div>
+      <div class="axis-wrap" id="axis-scan" style="margin-bottom:.75rem;"><div class="axis-line"></div><div id="axis-scan-reqs"></div><div class="axis-head" id="head-scan" style="left:26.6%;"><div class="axis-head-lbl" id="lbl-scan">53</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.75rem;">
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">STEP</div><div id="step-scan" class="mono" style="font-size:1.1rem;font-weight:500;">0 / 9</div></div>
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">TOTAL MOVEMENT</div><div id="total-scan" class="mono" style="font-size:1.1rem;font-weight:500;color:var(--orange);">0</div></div>
+      </div>
+      <div id="log-scan" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem;height:90px;overflow-y:auto;font-family:var(--mono);font-size:11px;line-height:1.9;margin-bottom:.75rem;"><span style="color:var(--muted)">Press Play to step through.</span></div>
+      <div style="display:flex;gap:.5rem;margin-bottom:1rem;">
+        <button class="btn primary" id="nextbtn-scan" onclick="play_scan()">Play next step</button>
+        <button class="btn" onclick="reset_scan()">Reset</button>
+      </div>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Seek path chart — builds step by step</p>
+      <div class="seek-chart-wrap"><canvas id="chart-scan"></canvas></div>
+      <div class="algo-divider"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--green);">Advantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-good">+</span>No starvation: every request served each sweep.</li>
+            <li><span class="bullet bullet-good">+</span>More uniform wait times than SSTF.</li>
+            <li><span class="bullet bullet-good">+</span>Better throughput than FCFS with fairness.</li>
+          </ul></div>
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--red);">Disadvantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-bad">-</span>Travels to disk edge even with no requests there.</li>
+            <li><span class="bullet bullet-bad">-</span>Middle tracks served more often than edge tracks.</li>
+            <li><span class="bullet bullet-bad">-</span>A request just missed waits a full reverse sweep.</li>
+          </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOOK -->
+  <div class="algo-card r d5" id="acard-look" style="border-color:var(--teal);">
+    <div class="algo-card-header" onclick="toggleAlgo('look')">
+      <div class="algo-title-group">
+        <span class="mono" style="font-size:20px;font-weight:500;color:var(--teal);">LOOK</span>
+        <span class="body" style="font-size:13px;color:var(--muted);">Smart Elevator</span>
+        <span class="mono" style="font-size:11px;color:var(--teal);">153 tracks (best)</span>
+      </div>
+      <svg class="algo-card-chevron" id="chev-look" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="algo-card-body" id="abody-look">
+      <p class="body" style="margin-bottom:.75rem;"><strong>Rule:</strong> Like SCAN, but reverses at the last actual request in each direction. No wasted travel to the disk edge.</p>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Head position trace (moving right first)</p>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="mono" style="font-size:9px;color:var(--muted);">Track 0</span><span class="mono" style="font-size:9px;color:var(--muted);">Track 199</span></div>
+      <div class="axis-wrap" id="axis-look" style="margin-bottom:.75rem;"><div class="axis-line"></div><div id="axis-look-reqs"></div><div class="axis-head" id="head-look" style="left:26.6%;"><div class="axis-head-lbl" id="lbl-look">53</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.75rem;">
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">STEP</div><div id="step-look" class="mono" style="font-size:1.1rem;font-weight:500;">0 / 8</div></div>
+        <div class="card2" style="padding:.6rem;text-align:center;"><div class="mono" style="font-size:9px;color:var(--muted);margin-bottom:1px;">TOTAL MOVEMENT</div><div id="total-look" class="mono" style="font-size:1.1rem;font-weight:500;color:var(--orange);">0</div></div>
+      </div>
+      <div id="log-look" style="background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem;height:90px;overflow-y:auto;font-family:var(--mono);font-size:11px;line-height:1.9;margin-bottom:.75rem;"><span style="color:var(--muted)">Press Play to step through.</span></div>
+      <div style="display:flex;gap:.5rem;margin-bottom:1rem;">
+        <button class="btn primary" id="nextbtn-look" onclick="play_look()">Play next step</button>
+        <button class="btn" onclick="reset_look()">Reset</button>
+      </div>
+      <div class="algo-divider"></div>
+      <p class="algo-section-label" style="margin-top:0;">Seek path chart — builds step by step</p>
+      <div class="seek-chart-wrap"><canvas id="chart-look"></canvas></div>
+      <div class="algo-divider"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--green);">Advantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-good">+</span>Lowest total movement in this example (153 tracks).</li>
+            <li><span class="bullet bullet-good">+</span>No starvation: all requests served within two sweeps.</li>
+            <li><span class="bullet bullet-good">+</span>No wasted edge travel unlike SCAN.</li>
+          </ul></div>
+        <div><p class="algo-section-label" style="margin-top:0;color:var(--red);">Disadvantages</p>
+          <ul class="adv-list">
+            <li><span class="bullet bullet-bad">-</span>Slightly more complex to implement than SCAN.</li>
+            <li><span class="bullet bullet-bad">-</span>A request just behind the reversal point waits a full sweep.</li>
+            <li><span class="bullet bullet-bad">-</span>Centre tracks still get marginally better service than edges.</li>
+          </ul></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</section>
+
+
+<!-- S6 — SCOREBOARD -->
+<section id="s6" data-label="Scoreboard">
+<div class="col">
+  <div class="tag r">step 6 of 7</div>
+  <h2 class="h2 r d1" style="margin-bottom:.75rem;">The scoreboard.</h2>
+  <p class="lead r d2" style="margin-bottom:2rem;">Same 8 requests. All four algorithms. Shorter bar is better.</p>
+  <div class="card r d3" style="padding:1.5rem;margin-bottom:2rem;"><div style="display:flex;flex-direction:column;gap:.75rem;" id="scoreboard"></div></div>
+  <div class="card r d4" style="padding:0;overflow:hidden;">
+    <table class="ctab">
+      <thead><tr><th>Algorithm</th><th>Movement</th><th>Starvation</th><th>When to use it</th></tr></thead>
+      <tbody>
+        <tr><td class="mono" style="color:var(--red);">FCFS</td><td><span class="pill-bad">640</span></td><td><span class="pill-good">None</span></td><td class="body" style="font-size:12px;">Very short queues where arrival-order correctness matters more than performance.</td></tr>
+        <tr><td class="mono" style="color:var(--yellow);">SSTF</td><td><span class="pill-mid">236</span></td><td><span class="pill-bad">Yes</span></td><td class="body" style="font-size:12px;">Workloads with strong locality; requests clustered in one track region.</td></tr>
+        <tr><td class="mono" style="color:var(--accent2);">SCAN</td><td><span class="pill-mid">187</span></td><td><span class="pill-good">None</span></td><td class="body" style="font-size:12px;">High-throughput servers with requests spread across the full disk range.</td></tr>
+        <tr class="best-row"><td class="mono" style="color:var(--teal);">LOOK</td><td><span class="pill-good">153</span></td><td><span class="pill-good">None</span></td><td class="body" style="font-size:12px;">Best general-purpose choice. Preferred over SCAN when requests don't fill the full range.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</section>
+
+
+<!-- S7 — CTA with challenge framing -->
+<section id="s7" data-label="Try It" style="border-bottom:none;">
+<div class="col">
+  <div class="cta-wrap r">
+    <div class="tag" style="margin-bottom:1.25rem;">step 7 of 7</div>
+    <h2 class="h2" style="margin-bottom:1rem;color:var(--text);">Now try your own numbers.</h2>
+    <p class="lead" style="margin-bottom:1rem;max-width:520px;margin-left:auto;margin-right:auto;">
+      You know why LOOK beats FCFS by 76%. Here is a challenge: can you find a request queue where FCFS actually beats SSTF?
+    </p>
+    <p class="body" style="margin-bottom:2rem;max-width:480px;margin-left:auto;margin-right:auto;font-size:13px;">Hint: think about what request distribution would make every greedy pick by SSTF also be the globally optimal pick.</p>
+    <a href="simulator/simulator-v2.html" class="cta-btn">
+      Open the disk scheduler
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+    </a>
+    <p class="mono" style="font-size:10px;color:var(--muted);margin-top:1.5rem;letter-spacing:0.08em;">NO LOGIN. NO INSTALL. RUNS IN BROWSER.</p>
+  </div>
+</div>
+</section>
+
+<footer style="padding:2rem;text-align:center;border-top:1px solid var(--border);">
+  <p class="mono" style="font-size:10px;color:var(--muted);letter-spacing:0.08em;">Operating Systems. Disk Scheduling. For Engineering Students.</p>
+</footer>
+
+<script src="disk-v8-drill.js"></script>
+<script src="disk-v8-setpiece.js"></script>
+<script>
+/* collapsible algo cards */
+function toggleAlgo(key){
+  const body=document.getElementById('abody-'+key),chev=document.getElementById('chev-'+key);
+  const open=body.classList.contains('open');
+  body.classList.toggle('open',!open);chev.classList.toggle('open',!open);
+}
+
+/* sync the seek calculator's two display targets */
+document.addEventListener('DOMContentLoaded',function(){
+  const slider=document.getElementById('seek-target-slider');
+  const lg=document.getElementById('seek-to-val-lg');
+  if(slider&&lg){slider.addEventListener('input',function(){lg.textContent=slider.value;});lg.textContent=slider.value;}
+});
+
+/* shared top-view platter canvas */
+(function(){
+  const atv=document.getElementById('algo-top-view');if(!atv)return;
+  const dpr=window.devicePixelRatio||1;let cssW,cssH,ctx;
+
+  function initATV(){
+    cssW=atv.parentElement.clientWidth-40;cssH=Math.min(cssW*0.5,240);
+    atv.width=cssW*dpr;atv.height=cssH*dpr;
+    atv.style.width=cssW+'px';atv.style.height=cssH+'px';
+    ctx=atv.getContext('2d');ctx.scale(dpr,dpr);drawATV(53);
+  }
+
+  function drawATV(track){
+    if(!ctx)return;
+    const W=cssW,H=cssH;
+    ctx.clearRect(0,0,W,H);ctx.fillStyle='#0f1018';ctx.fillRect(0,0,W,H);
+    const cx=W/2,cy=H/2,maxR=Math.min(W,H)*0.42;
+    ctx.fillStyle='#1a1b28';ctx.beginPath();ctx.arc(cx,cy,maxR,0,Math.PI*2);ctx.fill();
+    const sg=ctx.createRadialGradient(cx-maxR*0.3,cy-maxR*0.3,0,cx,cy,maxR);
+    sg.addColorStop(0,'rgba(141,180,245,0.06)');sg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=sg;ctx.beginPath();ctx.arc(cx,cy,maxR,0,Math.PI*2);ctx.fill();
+    for(let s=0;s<8;s++){const a=(s/8)*Math.PI*2-Math.PI/2;ctx.strokeStyle='rgba(91,141,238,0.13)';ctx.lineWidth=0.7;ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*maxR*0.16,cy+Math.sin(a)*maxR*0.16);ctx.lineTo(cx+Math.cos(a)*maxR,cy+Math.sin(a)*maxR);ctx.stroke();}
+    [0.95,0.78,0.61,0.44,0.27].forEach((f,i)=>{ctx.strokeStyle=`rgba(91,141,238,${i<2?0.28-i*0.04:0.11})`;ctx.lineWidth=i<2?0.9:0.5;ctx.beginPath();ctx.arc(cx,cy,maxR*f,0,Math.PI*2);ctx.stroke();});
+    ctx.fillStyle='#0b0c10';ctx.beginPath();ctx.arc(cx,cy,maxR*0.14,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#5b8dee';ctx.beginPath();ctx.arc(cx,cy,5,0,Math.PI*2);ctx.fill();
+    const hr=maxR*0.95-(track/199)*(maxR*0.77),ha=-0.9;
+    const hx=cx+Math.cos(ha)*hr,hy=cy+Math.sin(ha)*hr;
+    ctx.strokeStyle='#6a8dbd';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(hx,hy);ctx.stroke();
+    ctx.shadowColor='#f07b3f';ctx.shadowBlur=12;ctx.fillStyle='#f07b3f';ctx.beginPath();ctx.arc(hx,hy,7,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+    ctx.strokeStyle='rgba(240,123,63,0.5)';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.beginPath();ctx.arc(cx,cy,hr,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+    ctx.font='10px DM Mono,monospace';ctx.fillStyle='#f07b3f';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('track '+track,hx+12,hy-10);
+  }
+
+  window.updateTopViewTrack=function(track){drawATV(track);};
+  window.addEventListener('load',initATV);window.addEventListener('resize',initATV);
+})();
+</script>
+</body>
+</html>
